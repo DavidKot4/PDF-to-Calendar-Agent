@@ -4,6 +4,7 @@ from google.genai import types
 from dotenv import load_dotenv
 from datetime import datetime, timezone, timedelta
 import sys
+import re
 import json 
 import os
 import uuid
@@ -78,9 +79,18 @@ def extractDatesQuery(syllabus_text):
 
     return response.text
 
+def cleanJSON(text):
+    match = re.search(r'\{.*}', text, re.DOTALL)
+    if match:
+            return match.group(0)
+    return text
+
 def icsFactory(jsonString, outputFile):
+    
+    cleanedText = cleanJSON(jsonString)
+    print(f"cleaned JSON String: {cleanedText}")
     #parse string into actual JSON data
-    events = json.loads(jsonString)
+    events = json.loads(cleanedText)
     
     print(f"Generating ics file...")
 
@@ -115,5 +125,8 @@ def icsFactory(jsonString, outputFile):
 
     return 0
 
-
+#path = 'cs560n460x25outline.pdf'
+#text = readPDF(path)
+#response = extractDatesQuery(text)
+#icsFactory(response, 'assignments2.ics')
 

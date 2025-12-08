@@ -1,13 +1,14 @@
 import sys
 import os
 import shutil
+import atexit
+import shutil
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QPushButton, QListWidget,
-    QVBoxLayout, QFileDialog, QMessageBox, QLabel, QProgressBar
+    QVBoxLayout, QFileDialog, QMessageBox, QLabel
 )
 from PyQt6.QtCore import QThread, pyqtSignal, Qt
-
-
+from dotenv import load_dotenv
 import backend 
 
 UPLOAD_DIR = "uploads"
@@ -15,6 +16,7 @@ OUTPUT_DIR = "processed_ics"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
+#worker thread (prevents i/o blocking)
 class SyllabusWorker(QThread):
 
     finished = pyqtSignal(str) 
@@ -27,16 +29,17 @@ class SyllabusWorker(QThread):
     def run(self):
         """This code runs in a separate thread."""
         try:
-            # 1. Read PDF
+            # read pdf
             text = backend.readPDF(self.pdf_path)
             if not text:
-                self.error.emit("Could not read PDF text.")
+                self.error.emit("Could not read PDF text")
                 return
 
-            # 2. Query Gemini
+            # Query gemini
             json_response = backend.extractDatesQuery(text)
+            print(f"Received from gemini: {json_response}")
             
-            # 3. Create ICS
+            # create ics
             # Generate a unique output filename based on the input
             base_name = os.path.basename(self.pdf_path).replace('.pdf', '.ics')
             output_path = os.path.join(OUTPUT_DIR, base_name)
@@ -46,7 +49,7 @@ class SyllabusWorker(QThread):
             if success == 0:
                 self.finished.emit(output_path)
             else:
-                self.error.emit("Failed to generate ICS file from API response.")
+                self.error.emit("Failed to generate ICS file from API response")
                 
         except Exception as e:
             self.error.emit(str(e))
@@ -67,12 +70,12 @@ class FileApp(QWidget):
         self.status_label = QLabel("Ready")
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         
-        self.upload_btn = QPushButton("Upload & Process Syllabus (PDF)")
+        self.upload_btn = QPushButton("Upload Syllabus (PDF Only)")
         self.upload_btn.clicked.connect(self.upload_file)
 
         self.list_widget = QListWidget()
 
-        self.download_btn = QPushButton("Download .ics file")
+        self.download_btn = QPushButton("Download .ics files")
         self.download_btn.clicked.connect(self.download_file)
         self.download_btn.setEnabled(False) # Disabled until we select a processed file
 
@@ -100,17 +103,17 @@ class FileApp(QWidget):
         self.upload_btn.setEnabled(False)
         self.status_label.setText(f"Processing {fname} with Gemini... (This may take a moment)")
         
-        # --- Start Threading ---
+        #--Start Threading--
         self.worker = SyllabusWorker(local_path)
         self.worker.finished.connect(self.on_processing_finished)
         self.worker.error.connect(self.on_processing_error)
-        self.worker.start() # This starts the 'run' method in the background
+        self.worker.start()
 
     def on_processing_finished(self, ics_path):
         """Called when the worker thread succeeds"""
         ics_filename = os.path.basename(ics_path)
         
-        # Update our internal dictionary
+        # Update internal dictionary
         display_name = f"{ics_filename}"
         self.processed_files[display_name] = ics_path
         
@@ -151,6 +154,14 @@ class FileApp(QWidget):
         fname = os.path.basename(source_path)
         shutil.copy(source_path, os.path.join(dest_dir, fname))
         QMessageBox.information(self, "Done", f"Saved {fname} to {dest_dir}")
+
+#Clear upload and ics cache on close
+def cleanup_cache():
+    shutil.rmtree("uploads", ignore_errors=True)
+    shutil.rmtree("processed_ics", ignore_errors=True)
+    print("Temporary cache cleared")
+
+atexit.register(cleanup_cache)
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
