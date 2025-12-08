@@ -1,10 +1,26 @@
 from pypdf import PdfReader
 from google import genai
+from google.genai import types 
 from dotenv import load_dotenv
-import json 
 from datetime import datetime, timezone, timedelta
+import sys
+import json 
 import os
 import uuid
+
+def get_resource_path(relative_path):
+    """ Get absolute path to resource, works for dev and for PyInstaller """
+    try:
+        # PyInstaller creates a temp folder and stores path in _MEIPASS
+        base_path = sys._MEIPASS
+    except Exception:
+        base_path = os.path.abspath(".")
+
+    return os.path.join(base_path, relative_path)
+
+# Load the env file from the correct location
+env_path = get_resource_path('.env')
+load_dotenv(env_path)
 
 
 def trimText(text):
@@ -31,15 +47,18 @@ def readPDF(path):
         finalString = finalString + index
 
     finalString = trimText(finalString)
+    print(f"Read in pdf: {finalString}")
 
     return finalString
 
 def extractDatesQuery(syllabus_text):
     
-    load_dotenv()
     GEMINI_API_KEY = os.getenv('GEMINI_API_KEY')
-
+    if not GEMINI_API_KEY:
+        raise ValueError("GEMINI_API_KEY not found in environment variables")
     client = genai.Client(api_key=GEMINI_API_KEY)
+    
+    print(f"Querying Gemini API...")
 
     prompt = f"""
     "You are a professional data extraction and formatting API. Your sole function is to parse the user's provided text (a syllabus) and 
@@ -54,12 +73,17 @@ def extractDatesQuery(syllabus_text):
         model="gemini-2.5-flash", contents=prompt
     )
     
+    print(response.text)
+    print(f'Recieved response')
+
     return response.text
 
-def icsFactory(jsonString):
+def icsFactory(jsonString, outputFile):
     #parse string into actual JSON data
     events = json.loads(jsonString)
     
+    print(f"Generating ics file...")
+
     #loop through events and add to ics file
     icsContent = "BEGIN:VCALENDAR\nVERSION:2.0\n"
 
@@ -84,14 +108,12 @@ def icsFactory(jsonString):
 
     icsContent += "END:VCALENDAR"
 
-    with open('assignments.ics', 'w') as f:
+    with open(outputFile, 'w') as f:
         f.write(icsContent)
 
-    print('Created .ics file')
+    print('[Created .ics file]')
 
     return 0
 
-path = '.\syllabusatf25.pdf'
-text = readPDF(path)
-gemResponse = extractDatesQuery(text)
-icsFactory(gemResponse)
+
+

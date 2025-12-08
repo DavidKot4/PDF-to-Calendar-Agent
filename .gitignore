@@ -1,2 +1,13 @@
 .venv
 .env
+.ics
+.pdf*
+.spec*
+
+/uploads
+/processed_ics
+/build
+/dist
+/__pycache__
+assingments.ics
+assignments.ics
