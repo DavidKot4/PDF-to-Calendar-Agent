@@ -125,8 +125,5 @@ def icsFactory(jsonString, outputFile):
 
     return 0
 
-#path = 'cs560n460x25outline.pdf'
-#text = readPDF(path)
-#response = extractDatesQuery(text)
-#icsFactory(response, 'assignments2.ics')
+
 
